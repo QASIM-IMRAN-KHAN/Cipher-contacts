@@ -3,7 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .database import Base, engine
-from .routes import system
+from .routes import auth, system
 from .utils import fail
 
 app = FastAPI(title="CipherContacts API")
@@ -33,3 +33,4 @@ async def server_error(request: Request, exc: Exception):
 
 
 app.include_router(system.router)
+app.include_router(auth.router)
