@@ -32,4 +32,6 @@ def whoami(request: Request):
         "client_ip": client_ip,
         "server_ip": SERVER_IP,
         "connection": where,
+        "x_real_ip": request.headers.get("x-real-ip"),
+        "x_forwarded_for": request.headers.get("x-forwarded-for"),
     })

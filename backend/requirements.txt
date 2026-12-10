@@ -7,3 +7,4 @@ bcrypt
 cryptography
 python-dotenv
 email-validator
+gunicorn
