@@ -1,0 +1,14 @@
+[Unit]
+Description=CipherContacts backend
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+User=qasim
+WorkingDirectory=/home/qasim/Cipher-contacts/backend
+ExecStart=/home/qasim/Cipher-contacts/backend/venv/bin/gunicorn app.main:app -k uvicorn.workers.UvicornWorker -w 2 -b 192.168.54.20:8000 --access-logfile -
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
