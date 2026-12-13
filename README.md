@@ -123,3 +123,101 @@ All responses look like `{"success": true/false, "message": "...", "data": ...}`
 | DELETE | /api/v1/admin/users/{id} | admin |
 
 Status codes: 200 ok, 201 created, 400 bad input, 401 not logged in, 403 not admin, 404 not found, 500 server error
+
+## Phase 2: Frontend and VMs
+
+### Frontend on laptop
+
+Backend must be running on 127.0.0.1:8000 first. Vite forwards `/api` to it.
+
+```
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173
+
+```
+frontend/
+  vite.config.js    proxy /api to 127.0.0.1:8000
+  src/
+    api.js          fetch helper and /auth/me
+    router.js       pages and login check
+    views/          login, register, contacts, change password
+deploy/
+  60-lab-vm1.yaml   netplan for VM1
+  60-lab-vm2.yaml   netplan for VM2
+  nginx-lab         nginx site for VM1
+  cipher-backend.service   systemd service for VM2
+```
+
+### Network
+
+Host-only network 192.168.54.0/24, DHCP off. Each VM has NAT + host-only adapter.
+
+| VM | Hostname | IP | Runs |
+|---|---|---|---|
+| Laptop | - | 192.168.54.1 | browser |
+| VM1 | bsai25054-web | 192.168.54.10 | nginx + vue build |
+| VM2 | bsai25054-api | 192.168.54.20 | backend + postgres |
+
+### VM2 (backend)
+
+```
+sudo cp 60-lab-vm2.yaml /etc/netplan/ && sudo chmod 600 /etc/netplan/60-lab-vm2.yaml
+sudo netplan apply
+sudo apt install -y postgresql python3-venv git
+git clone https://github.com/QASIM-IMRAN-KHAN/Cipher-contacts.git
+cd Cipher-contacts/backend
+python3 -m venv venv
+venv/bin/pip install -r requirements.txt
+```
+
+Make cc_user and the database like in step 1, then make `.env` with `SERVER_IP=192.168.54.20`.
+Postgres stays on `listen_addresses = 'localhost'`.
+
+```
+sudo cp ../deploy/cipher-backend.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now cipher-backend
+curl http://192.168.54.20:8000/api/v1/health
+```
+
+### VM1 (nginx)
+
+On the laptop:
+
+```
+cd frontend
+npm run build
+scp -r dist ../deploy/nginx-lab <user>@192.168.54.10:~/
+```
+
+On VM1:
+
+```
+sudo cp 60-lab-vm1.yaml /etc/netplan/ && sudo chmod 600 /etc/netplan/60-lab-vm1.yaml
+sudo netplan apply
+sudo apt install -y nginx
+echo "192.168.54.20 api.lab.local" | sudo tee -a /etc/hosts
+sudo mkdir -p /var/www/app
+sudo cp -r ~/dist/* /var/www/app/
+sudo chmod -R a+rX /var/www/app
+sudo cp ~/nginx-lab /etc/nginx/sites-available/lab
+sudo ln -s /etc/nginx/sites-available/lab /etc/nginx/sites-enabled/lab
+sudo rm /etc/nginx/sites-enabled/default
+sudo nginx -t
+sudo systemctl reload nginx
+```
+
+Open http://192.168.54.10 from the laptop.
+
+### Check
+
+```
+curl http://192.168.54.10/api/v1/health
+curl http://192.168.54.10/api/v1/whoami
+```
+
+health should show `bsai25054-api` and `"database": true`. whoami shows client_ip 192.168.54.10 (VM1) and x_real_ip 192.168.54.1 (laptop).
